@@ -1,0 +1,64 @@
+import tkinter as tk
+import sqlite3
+import datetime
+import time
+import threading
+import winsound
+
+# ---------------- DATABASE ----------------
+conn = sqlite3.connect("todo.db", check_same_thread=False)
+cur = conn.cursor()
+
+cur.execute("""
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT,
+    due TEXT
+)
+""")
+conn.commit()
+
+# ---------------- ALERT THREAD ----------------
+def alert_checker():
+    while True:
+        now = datetime.datetime.now().strftime("%H:%M")
+        tasks = cur.execute("SELECT task FROM tasks WHERE due=?", (now,)).fetchall()
+        for t in tasks:
+            winsound.Beep(1000, 1000)
+        time.sleep(60)
+
+threading.Thread(target=alert_checker, daemon=True).start()
+
+# ---------------- UI ----------------
+root = tk.Tk()
+root.title("TODO App")
+root.geometry("400x400")
+
+task_var = tk.StringVar()
+time_var = tk.StringVar()
+
+tk.Label(root, text="Task").pack()
+tk.Entry(root, textvariable=task_var).pack()
+
+tk.Label(root, text="Time (HH:MM)").pack()
+tk.Entry(root, textvariable=time_var).pack()
+
+listbox = tk.Listbox(root)
+listbox.pack(fill=tk.BOTH, expand=True)
+
+def add_task():
+    cur.execute("INSERT INTO tasks VALUES (NULL,?,?)",
+                (task_var.get(), time_var.get()))
+    conn.commit()
+    refresh()
+
+def refresh():
+    listbox.delete(0, tk.END)
+    for t in cur.execute("SELECT task,due FROM tasks"):
+        listbox.insert(tk.END, f"{t[0]} @ {t[1]}")
+
+tk.Button(root, text="Add Task", command=add_task).pack()
+tk.Button(root, text="Refresh", command=refresh).pack()
+
+refresh()
+root.mainloop()
